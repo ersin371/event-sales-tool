@@ -22,6 +22,10 @@ Steuersatz und Berechnung (pro Person oder pauschal) werden pro Kategorie einges
 
 Unter Einstellungen die „Privatadresse im iCal-Format“ des Event-Kalenders eintragen. Das Tool zeigt dann beim Datum, ob der Tag frei ist, und warnt bei belegten Tagen. Es liest nur und schreibt nichts in den Kalender.
 
+## Test-Link
+
+Unter Einstellungen, ganz unten: ein befristeter Link zum Ausprobieren ohne Anmeldung. Tester sehen die Preise, gespeichert wird nichts, und PDFs sind als ungültig gekennzeichnet.
+
 ## Neue Version veröffentlichen
 
 1. Änderung machen und in `event-angebot/event-angebot.php` beide Versionsnummern erhöhen (`Version:` und `const VERSION`).

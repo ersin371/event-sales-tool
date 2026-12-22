@@ -178,6 +178,21 @@
 		});
 	}
 
+	/* ---------- Test-Link ---------- */
+	var copy = document.getElementById('ea-test-copy');
+	if (copy) {
+		copy.onclick = function () {
+			var field = document.getElementById('ea-test-url');
+			field.select();
+			var old = function () { if (!document.execCommand('copy')) { throw new Error(); } };
+			// Ohne HTTPS oder Berechtigung fehlt navigator.clipboard, dann der alte Weg.
+			(navigator.clipboard ? navigator.clipboard.writeText(field.value).catch(old) : Promise.resolve().then(old)).then(
+				function () { copy.textContent = 'Kopiert'; },
+				function () { copy.textContent = 'Bitte den markierten Link selbst kopieren'; }
+			);
+		};
+	}
+
 	/* ---------- Logo ---------- */
 	var logo = document.getElementById('ea-logo');
 	if (logo) {

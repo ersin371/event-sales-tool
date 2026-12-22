@@ -319,7 +319,7 @@
 		$('slip').hidden = last;
 		$('bar').classList.toggle('with-total', last);
 		$('back').style.visibility = state.step ? '' : 'hidden';
-		$('next').textContent = last ? 'Angebot speichern' : 'Weiter';
+		$('next').textContent = last ? (config.test ? 'Test-PDF erstellen' : 'Angebot speichern') : 'Weiter';
 		$('next').disabled = false;
 		show(all[state.step].draw().concat(message ? [el('p', { className: 'error', role: 'alert', textContent: message })] : []), true);
 		if (message) { main.querySelector('.error').scrollIntoView({ block: 'nearest' }); }
@@ -363,8 +363,8 @@
 		try {
 			response = await fetch(config.api + path, {
 				method: body ? 'POST' : 'GET',
-				credentials: 'same-origin',
-				headers: Object.assign({ 'X-WP-Nonce': config.nonce }, body ? { 'Content-Type': 'application/json' } : {}),
+				credentials: config.test ? 'omit' : 'same-origin',
+				headers: Object.assign(config.test ? { 'X-EA-Test': config.test } : { 'X-WP-Nonce': config.nonce }, body ? { 'Content-Type': 'application/json' } : {}),
 				body: body ? JSON.stringify(body) : undefined
 			});
 		} catch (e) {
@@ -372,6 +372,9 @@
 		}
 		if (response.ok) { return response; }
 		var data = await response.json().catch(function () { return {}; });
+		if (config.test && (response.status === 401 || response.status === 403)) {
+			throw new Problem('Der Test-Link ist abgelaufen oder wurde abgeschaltet.', 'expired');
+		}
 		if ((response.status === 401 || response.status === 403) && !retried) {
 			var again = await fetch(config.app + (config.app.includes('?') ? '&' : '?') + 'ea_nonce=1', { credentials: 'same-origin' }).catch(function () { return null; });
 			if (again && again.ok) {
@@ -392,9 +395,13 @@
 		// Ein alter Entwurf kann inzwischen unvollständig sein.
 		if (!go(steps().length - 1)) { return; }
 		$('next').disabled = true;
-		$('next').textContent = 'Wird gespeichert …';
+		$('next').textContent = config.test ? 'Wird erstellt …' : 'Wird gespeichert …';
 		try {
-			var quote = await (await call('/quotes', Object.assign({}, state, { persons: persons(), total: totals().gross }))).json();
+			var response = await call(config.test ? '/pdf' : '/quotes', Object.assign({}, state, { persons: persons(), total: totals().gross }));
+			var quote = config.test ? {
+				number: 'Testangebot', customer: state.company || state.customer, date: state.date, persons: persons(),
+				total: totals().gross, filename: 'Testangebot.pdf', blob: await response.blob()
+			} : await response.json();
 			forget();
 			state = fresh();
 			await done(quote, true);
@@ -420,7 +427,7 @@
 		$('layout').classList.add('wide');
 		$('slip').hidden = true;
 		show([
-			el('h1', { textContent: isNew ? 'Das Angebot ist gespeichert' : 'Angebot ' + quote.number }),
+			el('h1', { textContent: config.test ? 'Das Testangebot ist fertig' : isNew ? 'Das Angebot ist gespeichert' : 'Angebot ' + quote.number }),
 			el('p', { className: 'lead', textContent: [quote.number, quote.customer, showDate(quote.date), people(quote.persons), money(quote.total)].join(' · ') }),
 			actions,
 			el('div', { className: 'actions' }, [
@@ -430,7 +437,7 @@
 		], false);
 
 		try {
-			var blob = await (await call('/quotes/' + quote.id + '/pdf')).blob();
+			var blob = quote.blob || await (await call('/quotes/' + quote.id + '/pdf')).blob();
 			var file = new File([blob], quote.filename, { type: 'application/pdf' });
 			var url = URL.createObjectURL(file);
 			var buttons = [el('a', { href: url, download: quote.filename, hidden: true })];
@@ -486,11 +493,13 @@
 
 	$('next').onclick = function () { if (state.step === steps().length - 1) { save(); } else { go(state.step + 1); } };
 	$('back').onclick = function () { message = ''; state.step--; remember(); render(); };
-	$('show-list').onclick = list;
+	if (!config.test) {
+		$('show-list').onclick = list;
+		$('logout').onclick = function () { forget(); location.href = config.logout; };
+	}
 	$('restart').onclick = function () {
 		if (!(state.date || state.persons || state.items.length || state.customer) || window.confirm('Alle Eingaben löschen und neu beginnen?')) { start(); }
 	};
-	$('logout').onclick = function () { forget(); location.href = config.logout; };
 
 	render();
 }());

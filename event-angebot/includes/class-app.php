@@ -48,6 +48,16 @@ class App {
 		defined( 'DONOTCACHEPAGE' ) || define( 'DONOTCACHEPAGE', true );
 		nocache_headers();
 
+		if ( isset( $_GET['ea_test'] ) ) {
+			if ( ! Test_Link::valid( wp_unslash( $_GET['ea_test'] ) ) ) {
+				wp_die( 'Dieser Test-Link ist abgelaufen oder wurde abgeschaltet.', 'Test-Link ungültig', array( 'response' => 403 ) );
+			}
+			status_header( 200 );
+			$config = self::test_config();
+			require DIR . '/includes/app-page.php';
+			exit;
+		}
+
 		// Bleibt das Tool lange offen, holt es sich hier einen frischen Sicherheitsschlüssel.
 		if ( isset( $_GET['ea_nonce'] ) ) {
 			if ( ! current_user_can( 'ea_sell' ) ) {
@@ -63,6 +73,7 @@ class App {
 			wp_die( 'Dein Benutzer hat keinen Zugriff auf das Verkaufstool. Bitte den Administrator um die Rolle „Event-Verkäufer“.', 'Kein Zugriff', array( 'response' => 403 ) );
 		}
 		status_header( 200 );
+		$config = self::config();
 		require DIR . '/includes/app-page.php';
 		exit;
 	}
@@ -79,6 +90,18 @@ class App {
 			'warning' => Store::is_sample()
 				? 'Achtung: Es sind noch Beispielpreise hinterlegt. Eigene Preise im Backend unter „Event-Angebote“, „Preise“ eintragen.'
 				: ( Store::needs_review() ? 'Achtung: Preise gelten jetzt netto, die Steuer kommt dazu. Bitte die Preisliste im Backend prüfen und neu speichern.' : '' ),
+		);
+	}
+
+	/** Ohne Kalender, Benutzer und Sicherheitsschlüssel. */
+	private static function test_config() {
+		return array(
+			'test'     => Test_Link::current()['token'],
+			'user'     => 'test',
+			'api'      => esc_url_raw( rest_url( self::NS . '/test' ) ),
+			'catalog'  => Store::active_catalog(),
+			'calendar' => false,
+			'warning'  => 'Testversion: Es wird nichts gespeichert, und das Angebot ist nicht gültig. Bitte erfundene Namen eingeben.',
 		);
 	}
 
@@ -169,6 +192,10 @@ class App {
 		if ( ! $quote ) {
 			return new \WP_Error( 'ea_missing', 'Angebot nicht gefunden.', array( 'status' => 404 ) );
 		}
+		self::send_pdf( $quote );
+	}
+
+	public static function send_pdf( array $quote ) {
 		$pdf = Pdf_Document::render( $quote );
 		nocache_headers();
 		header( 'Content-Type: application/pdf' );

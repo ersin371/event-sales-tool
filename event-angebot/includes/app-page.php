@@ -16,6 +16,7 @@ $asset    = function ( $file ) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="same-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Angebot">
@@ -37,9 +38,13 @@ $asset    = function ( $file ) {
 		<?php endif; ?>
 	</div>
 	<nav aria-label="Menü">
+		<?php if ( empty( $config['test'] ) ) : ?>
 		<button type="button" class="quiet" id="show-list">Gespeicherte Angebote</button>
+		<?php endif; ?>
 		<button type="button" class="quiet" id="restart">Neu beginnen</button>
+		<?php if ( empty( $config['test'] ) ) : ?>
 		<button type="button" class="quiet" id="logout">Abmelden</button>
+		<?php endif; ?>
 	</nav>
 </header>
 <p class="sample" id="sample" hidden></p>
@@ -54,7 +59,7 @@ $asset    = function ( $file ) {
 	<button type="button" class="primary" id="next"></button>
 </footer>
 <noscript>Bitte JavaScript aktivieren.</noscript>
-<script type="application/json" id="config"><?php echo wp_json_encode( App::config(), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+<script type="application/json" id="config"><?php echo wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 <script src="<?php echo $asset( 'app.js' ); ?>"></script>
 </body>
 </html>

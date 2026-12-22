@@ -12,6 +12,7 @@ class Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_ea_prices', array( __CLASS__, 'save_prices' ) );
+		add_action( 'admin_post_ea_test_link', array( __CLASS__, 'save_test_link' ) );
 		add_action( 'admin_post_ea_settings', array( __CLASS__, 'save_settings' ) );
 		add_action( 'add_meta_boxes_ea_quote', array( __CLASS__, 'metabox' ) );
 		add_filter( 'manage_ea_quote_posts_columns', array( __CLASS__, 'columns' ) );
@@ -203,8 +204,41 @@ class Admin {
 				</table>
 				<?php submit_button( 'Einstellungen speichern' ); ?>
 			</form>
+			<?php self::test_link_box(); ?>
 		</div>
 		<?php
+	}
+
+	private static function test_link_box() {
+		$link = Test_Link::current();
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="ea-card" id="ea-test">
+			<input type="hidden" name="action" value="ea_test_link">
+			<?php wp_nonce_field( 'ea_test_link' ); ?>
+			<h2>Test-Link ohne Anmeldung</h2>
+			<p>Wer den Link hat, kann das Tool ausprobieren und <strong>sieht deine Preise</strong>. Es wird nichts gespeichert, der Kalender wird nicht abgefragt, und jedes PDF ist als „Testangebot, nicht gültig“ gekennzeichnet.</p>
+			<?php if ( $link ) : ?>
+				<p><input type="text" class="large-text" readonly id="ea-test-url" aria-label="Test-Link" value="<?php echo esc_attr( Test_Link::url() ); ?>"></p>
+				<p>Gültig bis <?php echo esc_html( wp_date( 'd.m.Y, H:i', $link['expires'] ) ); ?> Uhr.</p>
+				<p><button type="button" class="button button-primary" id="ea-test-copy">Link kopieren</button>
+				<button type="submit" class="button" name="do" value="disable">Link abschalten</button></p>
+			<?php else : ?>
+				<p><label>Gültig für <select name="days"><option value="7">7 Tage</option><option value="14" selected>14 Tage</option><option value="30">30 Tage</option></select></label>
+				<button type="submit" class="button" name="do" value="create">Test-Link erstellen</button></p>
+			<?php endif; ?>
+		</form>
+		<?php
+	}
+
+	public static function save_test_link() {
+		self::guard( 'ea_test_link' );
+		if ( 'create' === ( $_POST['do'] ?? '' ) ) {
+			Test_Link::create( min( 30, max( 1, absint( $_POST['days'] ?? 14 ) ) ) );
+		} else {
+			Test_Link::disable();
+		}
+		wp_safe_redirect( self::page_url( 'ea-settings' ) . '#ea-test' );
+		exit;
 	}
 
 	private static function calendar_report() {

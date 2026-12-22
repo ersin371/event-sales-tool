@@ -34,6 +34,30 @@ class Pdf_Document extends Pdf\tFPDF {
 		return $pdf->Output( 'S' );
 	}
 
+	/** Testangebote sind auf jeder Seite unübersehbar gekennzeichnet. */
+	public function Header() {
+		if ( empty( $this->quote['test'] ) ) {
+			return;
+		}
+		$this->SetFillColor( 176, 32, 24 );
+		$this->Rect( 0, 0, 210, 11, 'F' );
+		$this->font( 13, 'B' );
+		$this->SetTextColor( 255 );
+		$this->SetXY( 0, 3 );
+		$this->Cell( 210, 5, 'Testangebot, nicht gültig', 0, 0, 'C' );
+		// Diagonaler Schriftzug hinter dem Inhalt, um 50 Grad um die Seitenmitte gedreht.
+		$this->font( 80, 'B' );
+		$this->SetTextColor( 248, 222, 219 );
+		$cos = cos( deg2rad( 50 ) );
+		$sin = sin( deg2rad( 50 ) );
+		$x   = 105 * $this->k;
+		$y   = ( $this->h - 148 ) * $this->k;
+		$this->_out( sprintf( 'q %.5F %.5F %.5F %.5F %.2F %.2F cm 1 0 0 1 %.2F %.2F cm', $cos, $sin, -$sin, $cos, $x, $y, -$x, -$y ) );
+		$this->SetXY( 0, 133 );
+		$this->Cell( 210, 30, 'TESTANGEBOT', 0, 0, 'C' );
+		$this->_out( 'Q' );
+	}
+
 	public function Footer() {
 		$this->font( 8.5 );
 		$this->gray( 105 );
