@@ -75,6 +75,7 @@ class App {
 			'app'     => self::url(),
 			'logout'  => html_entity_decode( wp_logout_url( self::url() ) ),
 			'catalog' => Store::active_catalog(),
+			'calendar' => Calendar::enabled(),
 			'warning' => Store::is_sample()
 				? 'Achtung: Es sind noch Beispielpreise hinterlegt. Eigene Preise im Backend unter „Event-Angebote“, „Preise“ eintragen.'
 				: ( Store::needs_review() ? 'Achtung: Preise gelten jetzt netto, die Steuer kommt dazu. Bitte die Preisliste im Backend prüfen und neu speichern.' : '' ),
@@ -93,6 +94,26 @@ class App {
 				'permission_callback' => $sell,
 				'callback'            => function () {
 					return Store::active_catalog();
+				},
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/availability/(?P<date>\d{4}-\d{2}-\d{2})',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => $sell,
+				'args'                => array(
+					'date' => array(
+						'validate_callback' => function ( $date ) {
+							list( $y, $m, $d ) = array_map( 'intval', explode( '-', $date ) );
+							// Obergrenze, damit endlose Serien nicht jahrhundertelang aufgelöst werden.
+							return checkdate( $m, $d, $y ) && $y >= 2000 && $y <= (int) wp_date( 'Y' ) + 20;
+						},
+					),
+				),
+				'callback'            => function ( $request ) {
+					return array( 'status' => Calendar::enabled() ? Calendar::status( $request['date'] ) : 'off' );
 				},
 			)
 		);

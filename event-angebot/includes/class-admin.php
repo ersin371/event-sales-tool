@@ -159,6 +159,26 @@ class Admin {
 					<tr><th><label for="ea-valid">Angebot gültig</label></th>
 						<td><input class="small-text" type="number" min="1" max="365" id="ea-valid" name="valid_days" value="<?php echo (int) $s['valid_days']; ?>"> Tage</td></tr>
 				</table>
+				<h2>Google Kalender</h2>
+				<table class="form-table" role="presentation">
+					<tr><th><label for="ea-calendar">Privatadresse im iCal-Format</label></th>
+						<td><input class="large-text" type="password" id="ea-calendar" name="calendar" autocomplete="off" placeholder="<?php echo Calendar::enabled() ? 'Hinterlegt, zum Ändern neu eingeben' : 'https://calendar.google.com/calendar/ical/…/basic.ics'; ?>">
+						<?php if ( Calendar::enabled() ) : ?>
+							<label><input type="checkbox" name="calendar_clear" value="1"> Kalender trennen</label>
+						<?php endif; ?>
+						<p class="description">Am Computer in Google Kalender: beim Event-Kalender auf die drei Punkte, „Einstellungen und Freigabe“, unten „Privatadresse im iCal-Format“ kopieren. Die Adresse wie ein Passwort behandeln.<br>Jeder Termin in diesem Kalender belegt seinen Tag. Das Tool warnt dann, sperrt aber nicht. Feiern, die vor 6 Uhr früh enden, belegen den Folgetag nicht.</p></td></tr>
+					<?php if ( Calendar::enabled() ) : ?>
+					<tr><th>Verbindung</th><td>
+						<?php
+						if ( isset( $_GET['calendar_check'] ) ) {
+							echo esc_html( self::calendar_report() );
+						} else {
+							printf( '<a class="button" href="%s">Kalender prüfen</a>', esc_url( self::page_url( 'ea-settings', array( 'calendar_check' => 1 ) ) ) );
+						}
+						?>
+					</td></tr>
+					<?php endif; ?>
+				</table>
 				<h2>Updates über GitHub</h2>
 				<table class="form-table" role="presentation">
 					<tr><th>Repository</th><td><?php echo $repo ? '<code>' . esc_html( $repo ) . '</code>' : 'Noch nicht eingetragen'; ?></td></tr>
@@ -187,12 +207,35 @@ class Admin {
 		<?php
 	}
 
+	private static function calendar_report() {
+		delete_transient( Calendar::CACHE );
+		$events = Calendar::events();
+		if ( is_wp_error( $events ) ) {
+			return 'Keine Verbindung: ' . $events->get_error_message();
+		}
+		$days = Calendar::busy_days( $events, wp_date( 'Y-m-d' ), wp_date( 'Y-m-d', time() + 2 * YEAR_IN_SECONDS ) );
+		if ( ! $days ) {
+			return 'Verbindung steht. In den nächsten zwei Jahren ist kein Tag belegt.';
+		}
+		$next = array_map(
+			function ( $day ) {
+				return mysql2date( 'd.m.Y', $day );
+			},
+			array_slice( $days, 0, 5 )
+		);
+		return sprintf( 'Verbindung steht. Belegte Tage in den nächsten zwei Jahren: %d. Die nächsten: %s', count( $days ), implode( ', ', $next ) );
+	}
+
 	public static function save_settings() {
 		self::guard( 'ea_settings' );
 		$in   = wp_unslash( $_POST );
 		$logo = absint( $in['logo'] ?? 0 );
 		if ( $logo && ! in_array( get_post_mime_type( $logo ), array( 'image/png', 'image/jpeg' ), true ) ) {
 			wp_die( 'Das Logo muss eine PNG- oder JPG-Datei sein.', 'Nicht gespeichert', array( 'back_link' => true, 'response' => 400 ) );
+		}
+		$calendar = trim( (string) ( $in['calendar'] ?? '' ) );
+		if ( '' !== $calendar && ! Calendar::valid_url( $calendar ) ) {
+			wp_die( 'Das ist nicht die Privatadresse im iCal-Format. Sie beginnt mit https://calendar.google.com/calendar/ical/ und endet mit basic.ics.', 'Nicht gespeichert', array( 'back_link' => true, 'response' => 400 ) );
 		}
 		$color = strtolower( (string) sanitize_hex_color( $in['color'] ?? '' ) );
 		update_option(
@@ -209,6 +252,12 @@ class Admin {
 				'closing'    => sanitize_textarea_field( $in['closing'] ?? '' ),
 			)
 		);
+		if ( ! empty( $in['calendar_clear'] ) ) {
+			delete_option( 'ea_calendar_url' );
+		} elseif ( $calendar ) {
+			update_option( 'ea_calendar_url', $calendar, false );
+		}
+		delete_transient( Calendar::CACHE );
 		$token = sanitize_text_field( $in['token'] ?? '' );
 		if ( ! empty( $in['token_clear'] ) ) {
 			delete_option( 'ea_github_token' );

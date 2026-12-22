@@ -18,6 +18,10 @@ Steuersatz und Berechnung (pro Person oder pauschal) werden pro Kategorie einges
 
 `https://deine-domain.de/event-angebot/` in Safari öffnen, anmelden, dann Teilen → Zum Home-Bildschirm.
 
+## Google Kalender
+
+Unter Einstellungen die „Privatadresse im iCal-Format“ des Event-Kalenders eintragen. Das Tool zeigt dann beim Datum, ob der Tag frei ist, und warnt bei belegten Tagen. Es liest nur und schreibt nichts in den Kalender.
+
 ## Neue Version veröffentlichen
 
 1. Änderung machen und in `event-angebot/event-angebot.php` beide Versionsnummern erhöhen (`Version:` und `const VERSION`).

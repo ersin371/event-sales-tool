@@ -81,6 +81,46 @@
 	}
 	function people(n) { return number.format(n) + (n === 1 ? '\u00a0Person' : '\u00a0Personen'); }
 
+	/* ---------- Kalender ---------- */
+
+	var availability = { date: '', status: '' };
+	var NOTICE = {
+		loading: 'Kalender wird geprüft …',
+		free: 'Dieser Termin ist frei.',
+		busy: 'An diesem Tag ist bereits ein Event eingetragen.',
+		unknown: 'Der Kalender ist gerade nicht erreichbar. Bitte den Termin selbst prüfen.'
+	};
+	function paintAvailability() {
+		var node = $('availability');
+		if (!node) { return; }
+		var status = availability.date === state.date ? availability.status : '';
+		// In der Übersicht zählt nur, was noch zu klären ist.
+		if (node.dataset.quiet && (status === 'free' || status === 'loading')) { status = ''; }
+		node.hidden = !status;
+		node.className = 'availability ' + status;
+		node.textContent = NOTICE[status] || '';
+	}
+	async function checkAvailability() {
+		var date = state.date;
+		if (!config.calendar || !date || date < today()) { availability = { date: '', status: '' }; paintAvailability(); return; }
+		if (availability.date !== date) { availability = { date: date, status: 'loading' }; }
+		paintAvailability();
+		var status;
+		try {
+			status = (await (await call('/availability/' + date)).json()).status;
+		} catch (e) {
+			status = 'unknown';
+		}
+		if (state.date !== date) { return; }
+		availability = { date: date, status: status };
+		paintAvailability();
+	}
+	function availabilityNote(quiet) {
+		var node = el('p', { id: 'availability', role: 'status', hidden: true });
+		if (quiet) { node.dataset.quiet = '1'; }
+		return node;
+	}
+
 	/* ---------- Schritte ---------- */
 
 	function steps() {
@@ -106,6 +146,7 @@
 			state[key] = input.value;
 			input.removeAttribute('aria-invalid');
 			changed();
+			if (key === 'date') { checkAvailability(); }
 		};
 		return el('div', { className: 'field' + (props && props.rows ? ' full' : '') }, [
 			el('label', { htmlFor: input.id }, [label, hint ? el('small', { textContent: ' ' + hint }) : null]), input
@@ -133,6 +174,7 @@
 			el('div', { className: 'fields' }, [
 				field('Datum', 'date', { type: 'date', min: today() }),
 				field('Uhrzeit', 'time', { type: 'time' }, 'optional'),
+				availabilityNote(false),
 				el('div', { className: 'field full' }, [
 					el('label', { htmlFor: 'f-persons', textContent: 'Personenanzahl' }),
 					el('div', { className: 'persons' }, [step(-10, '−10', '10 Personen weniger'), count, step(10, '+10', '10 Personen mehr')])
@@ -205,6 +247,7 @@
 		return [
 			el('h1', { textContent: 'Passt alles so?' }),
 			el('p', { className: 'lead', textContent: 'Zum Ändern oben auf den Schritt tippen.' }),
+			availabilityNote(true),
 			sheet(true)
 		];
 	}
@@ -281,6 +324,7 @@
 		show(all[state.step].draw().concat(message ? [el('p', { className: 'error', role: 'alert', textContent: message })] : []), true);
 		if (message) { main.querySelector('.error').scrollIntoView({ block: 'nearest' }); }
 		side();
+		if ($('availability')) { checkAvailability(); }
 		var current = $('steps').querySelector('[aria-current]');
 		$('steps').scrollLeft = current.offsetLeft - 80;
 	}
