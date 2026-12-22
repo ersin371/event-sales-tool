@@ -1,0 +1,27 @@
+# Veröffentlicht eine neue Version, sobald auf main die Versionsnummer im Plugin steigt.
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP prüfen
+        run: find event-angebot -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Plugin packen
+        run: ./build.sh "$GITHUB_REPOSITORY"
+      - name: Release anlegen
+        run: |
+          version=$(sed -n 's/^ \* Version: *//p' event-angebot/event-angebot.php)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Version $version ist schon veröffentlicht."
+            exit 0
+          fi
+          gh release create "v$version" dist/event-angebot.zip --target "$GITHUB_SHA" --title "Version $version" --notes "$(git log -1 --pretty=%B)"
