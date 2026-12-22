@@ -75,7 +75,9 @@ class App {
 			'app'     => self::url(),
 			'logout'  => html_entity_decode( wp_logout_url( self::url() ) ),
 			'catalog' => Store::active_catalog(),
-			'sample'  => Store::is_sample(),
+			'warning' => Store::is_sample()
+				? 'Achtung: Es sind noch Beispielpreise hinterlegt. Eigene Preise im Backend unter „Event-Angebote“, „Preise“ eintragen.'
+				: ( Store::needs_review() ? 'Achtung: Preise gelten jetzt netto, die Steuer kommt dazu. Bitte die Preisliste im Backend prüfen und neu speichern.' : '' ),
 		);
 	}
 

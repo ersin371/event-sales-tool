@@ -2,14 +2,16 @@
 
 WordPress-Plugin: Der Verkäufer stellt am iPad mit dem Kunden ein Event zusammen, der Preis wird sofort berechnet, und das Angebot lässt sich als PDF sichern.
 
-**Gesamtpreis = Grundpreis + Summe der gewählten Speisen und Getränke pro Person × Personenanzahl**
+**Netto = Grundpreis + Preise pro Person × Personenanzahl + Pauschalen. Brutto = Netto + MwSt. je Steuersatz.**
+
+Steuersatz und Berechnung (pro Person oder pauschal) werden pro Kategorie eingestellt, alle Preise netto.
 
 ## Installieren
 
 1. Unter „Releases“ die Datei `event-angebot.zip` herunterladen.
 2. In WordPress: Plugins → Plugin hinzufügen → Plugin hochladen → aktivieren.
 3. Event-Angebote → Preise: eigene Preise eintragen und speichern.
-4. Event-Angebote → Einstellungen: Logo, Farbe, Firmendaten und Steuerhinweis eintragen.
+4. Event-Angebote → Einstellungen: Logo, Farbe, Firmendaten und Texte eintragen.
 5. Benutzer → Benutzer hinzufügen: Verkäufer mit der Rolle „Event-Verkäufer“ anlegen.
 
 ## Am iPad

@@ -55,10 +55,19 @@
 	function chosen(category) {
 		return category.items.filter(function (item) { return state.items.includes(item.id); });
 	}
-	function total() {
-		return catalog.categories.reduce(function (sum, category) {
-			return chosen(category).reduce(function (s, item) { return s + item.price * persons(); }, sum);
-		}, catalog.base);
+	function amount(category, item) { return item.price * (category.flat ? 1 : persons()); }
+	// Steuer je Satz auf die Nettosumme dieses Satzes, gleiche Regel wie Money::taxes() auf dem Server.
+	function totals() {
+		var byRate = {};
+		var add = function (rate, cents) { byRate[rate] = (byRate[rate] || 0) + cents; };
+		add(catalog.base_tax, catalog.base);
+		catalog.categories.forEach(function (category) {
+			chosen(category).forEach(function (item) { add(category.tax, amount(category, item)); });
+		});
+		var rates = Object.keys(byRate).map(Number).filter(function (rate) { return byRate[rate]; }).sort(function (a, b) { return b - a; });
+		var taxes = rates.map(function (rate) { return { rate: rate, amount: Math.floor((byRate[rate] * rate + 500) / 1000) }; });
+		var net = rates.reduce(function (sum, rate) { return sum + byRate[rate]; }, 0);
+		return { net: net, taxes: taxes, gross: taxes.reduce(function (sum, tax) { return sum + tax.amount; }, net) };
 	}
 	function today() {
 		var d = new Date();
@@ -157,10 +166,11 @@
 				changed();
 			};
 			input.addEventListener('ea-sync', function () { wasChecked = input.checked; });
-			return el('label', { className: 'option', lang: 'de' }, [
+			return el('label', { className: 'option' + (item.img ? ' with-image' : ''), lang: 'de' }, [
+				item.img ? el('img', { src: item.img, alt: '' }) : null,
 				el('span', { className: 'name', textContent: item.name }), input,
 				item.desc ? el('span', { className: 'desc', textContent: item.desc }) : null,
-				el('span', { className: 'price' }, [money(item.price) + ' ', el('span', { textContent: 'pro Person' })])
+				el('span', { className: 'price' }, [money(item.price) + ' ', el('span', { textContent: category.flat ? 'pauschal, netto' : 'pro Person, netto' })])
 			]);
 		});
 		var lead = category.multiple ? 'Sie können mehreres auswählen.' : 'Bitte eine Auswahl treffen.';
@@ -210,16 +220,21 @@
 			chosen(category).forEach(function (item) {
 				lines.push(el('div', { className: 'line' }, [
 					el('dt', { textContent: item.name }),
-					el('dd', { textContent: n ? money(item.price * n) : '–' }),
-					el('dd', { className: 'calc', textContent: category.name + ', ' + money(item.price) + (n ? ' × ' + number.format(n) : ' pro Person') })
+					el('dd', { textContent: n || category.flat ? money(amount(category, item)) : '–' }),
+					el('dd', { className: 'calc', textContent: category.name + ', ' + (category.flat ? 'pauschal' : money(item.price) + (n ? ' × ' + number.format(n) : ' pro Person')) })
 				]));
 			});
 		});
+		var sum = totals();
+		var taxRow = function (label, cents) { return el('p', { className: 'tax' }, [label, el('span', { textContent: money(cents) })]); };
 		return el('div', { className: 'sheet' }, [
 			el('h2', { textContent: state.occasion || 'Ihr Event' }),
 			el('p', { className: 'facts', textContent: facts.filter(Boolean).join(' · ') || 'Noch kein Datum gewählt' }),
 			el('dl', {}, lines),
-			el('p', { className: 'sum' }, ['Gesamtpreis', el('strong', { textContent: money(total()) })])
+			el('div', { className: 'taxes' }, [taxRow('Summe netto', sum.net)].concat(sum.taxes.map(function (tax) {
+				return taxRow('+ ' + number.format(tax.rate / 10) + '\u00a0% MwSt.', tax.amount);
+			}))),
+			el('p', { className: 'sum' }, ['Brutto', el('strong', { textContent: money(sum.gross) })])
 		]);
 	}
 
@@ -235,7 +250,7 @@
 
 	function side() {
 		$('slip').replaceChildren(sheet(false));
-		$('bar-total').replaceChildren('Gesamtpreis', el('strong', { textContent: money(total()) }));
+		$('bar-total').replaceChildren('Gesamtpreis brutto', el('strong', { textContent: money(totals().gross) }));
 	}
 
 	function show(nodes, wizard) {
@@ -250,7 +265,8 @@
 		state.step = Math.min(state.step, all.length - 1);
 		state.reached = Math.min(Math.max(state.reached, state.step), all.length - 1);
 		var last = state.step === all.length - 1;
-		$('sample').hidden = !config.sample;
+		$('sample').hidden = !config.warning;
+		$('sample').textContent = config.warning;
 		$('steps').replaceChildren.apply($('steps'), all.map(function (step, i) {
 			var button = el('button', { type: 'button', textContent: step.title, disabled: i > state.reached, onclick: function () { go(i); } });
 			if (i === state.step) { button.setAttribute('aria-current', 'step'); }
@@ -334,7 +350,7 @@
 		$('next').disabled = true;
 		$('next').textContent = 'Wird gespeichert …';
 		try {
-			var quote = await (await call('/quotes', Object.assign({}, state, { persons: persons(), total: total() }))).json();
+			var quote = await (await call('/quotes', Object.assign({}, state, { persons: persons(), total: totals().gross }))).json();
 			forget();
 			state = fresh();
 			await done(quote, true);

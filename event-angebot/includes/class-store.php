@@ -12,7 +12,29 @@ class Store {
 
 	public static function catalog() {
 		$catalog = get_option( 'ea_catalog' );
-		return is_array( $catalog ) ? $catalog : self::sample();
+		if ( ! is_array( $catalog ) ) {
+			return self::sample();
+		}
+		// Preislisten aus Version 1.0 kennen Steuer, Pauschalen und Bilder noch nicht.
+		$catalog += array( 'base_tax' => 200 );
+		foreach ( $catalog['categories'] as &$category ) {
+			$food      = preg_match( '/speise|essen|men(ü|u)|buffet|dessert|snack/iu', $category['name'] );
+			$category += array(
+				'tax'  => $food ? 100 : 200,
+				'flat' => false,
+			);
+			foreach ( $category['items'] as &$item ) {
+				$item += array( 'image' => 0 );
+			}
+			unset( $item );
+		}
+		return $catalog;
+	}
+
+	/** Preisliste stammt aus Version 1.0 und wurde seit der Umstellung auf Nettopreise nicht geprüft. */
+	public static function needs_review() {
+		$catalog = get_option( 'ea_catalog' );
+		return is_array( $catalog ) && ! isset( $catalog['base_tax'] );
 	}
 
 	/** Nur aktive Einträge, für das Verkaufstool und die Berechnung. */
@@ -28,12 +50,17 @@ class Store {
 					}
 				)
 			);
+			foreach ( $category['items'] as &$item ) {
+				$item['img'] = $item['image'] ? (string) wp_get_attachment_image_url( $item['image'], 'medium_large' ) : '';
+			}
+			unset( $item );
 			if ( $category['items'] ) {
 				$out[] = $category;
 			}
 		}
 		return array(
 			'base'       => $catalog['base'],
+			'base_tax'   => $catalog['base_tax'],
 			'categories' => $out,
 		);
 	}
@@ -46,6 +73,9 @@ class Store {
 		if ( null === $base ) {
 			return new \WP_Error( 'ea', 'Der Grundpreis fehlt oder ist keine gültige Zahl.' );
 		}
+		$tax = function ( $value ) {
+			return in_array( (int) $value, Money::TAX_RATES, true ) ? (int) $value : 200;
+		};
 		$categories = array();
 		$seen       = array();
 		$id         = function ( $value ) use ( &$seen ) {
@@ -74,6 +104,7 @@ class Store {
 					'desc'   => sanitize_text_field( $item['desc'] ?? '' ),
 					'price'  => $price,
 					'active' => ! empty( $item['active'] ),
+					'image'  => wp_attachment_is_image( absint( $item['image'] ?? 0 ) ) ? absint( $item['image'] ) : 0,
 				);
 			}
 			$categories[] = array(
@@ -81,11 +112,14 @@ class Store {
 				'name'     => $name,
 				'multiple' => ! empty( $cat['multiple'] ),
 				'required' => ! empty( $cat['required'] ),
+				'flat'     => ! empty( $cat['flat'] ),
+				'tax'      => $tax( $cat['tax'] ?? 200 ),
 				'items'    => $items,
 			);
 		}
 		return array(
 			'base'       => $base,
+			'base_tax'   => $tax( $raw['base_tax'] ?? 200 ),
 			'categories' => $categories,
 		);
 	}
@@ -100,7 +134,8 @@ class Store {
 				'color'      => '#14505c',
 				'valid_days' => 30,
 				'intro'      => 'Vielen Dank für Ihr Interesse. Gerne bieten wir Ihnen für Ihre Veranstaltung Folgendes an:',
-				'tax_note'   => 'Alle Preise in Euro inklusive gesetzlicher Mehrwertsteuer.',
+				'price_note' => 'Alle Einzelpreise sind Nettopreise in Euro.',
+				'tax_note'   => 'Alle Preise in Euro inklusive gesetzlicher Mehrwertsteuer.', // Nur noch für Angebote aus Version 1.0.
 				'closing'    => 'Wir freuen uns auf Ihre Veranstaltung.',
 			)
 		);
@@ -124,14 +159,18 @@ class Store {
 				'desc'   => $desc,
 				'price'  => $price,
 				'active' => true,
+				'image'  => 0,
 			);
 		};
 		return array(
 			'base'       => 150000,
+			'base_tax'   => 200,
 			'categories' => array(
 				array(
 					'id'       => 'hauptspeise',
 					'name'     => 'Hauptspeise',
+					'flat'     => false,
+					'tax'      => 100,
 					'multiple' => false,
 					'required' => true,
 					'items'    => array(
@@ -144,6 +183,8 @@ class Store {
 				array(
 					'id'       => 'getraenke',
 					'name'     => 'Getränke',
+					'flat'     => false,
+					'tax'      => 200,
 					'multiple' => true,
 					'required' => true,
 					'items'    => array(
@@ -156,12 +197,26 @@ class Store {
 				array(
 					'id'       => 'nachspeise',
 					'name'     => 'Nachspeise',
+					'flat'     => false,
+					'tax'      => 100,
 					'multiple' => false,
 					'required' => false,
 					'items'    => array(
 						$item( 'tiramisu', 'Tiramisu', '', 700 ),
 						$item( 'mousse', 'Mousse au Chocolat', 'mit Beeren', 750 ),
 						$item( 'obst', 'Frische Früchte', 'vegan', 550 ),
+					),
+				),
+				array(
+					'id'       => 'unterhaltung',
+					'name'     => 'Unterhaltung',
+					'flat'     => true,
+					'tax'      => 200,
+					'multiple' => true,
+					'required' => false,
+					'items'    => array(
+						$item( 'orchester', 'Orchester', '', 200000 ),
+						$item( 'dj', 'DJ', '', 80000 ),
 					),
 				),
 			),

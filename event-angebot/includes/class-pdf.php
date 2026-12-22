@@ -94,14 +94,15 @@ class Pdf_Document extends Pdf\tFPDF {
 		}
 
 		$this->table_head();
-		$this->row( 'Grundpreis', '', '', 'pauschal', $q['base'] );
+		$this->row( 'Grundpreis', '', '', 'pauschal', $q['base'], $q['base_tax'] ?? null );
 		foreach ( $q['lines'] as $line ) {
-			$this->row( $line['name'], $line['category'], $line['desc'], Money::format( $line['price'] ) . ' × ' . number_format( $q['persons'], 0, ',', '.' ), $line['amount'] );
+			$this->row( $line['name'], $line['category'], $line['desc'], empty( $line['flat'] ) ? Money::format( $line['price'] ) . ' × ' . number_format( $q['persons'], 0, ',', '.' ) : 'pauschal', $line['amount'], $line['tax'] ?? null );
 		}
 		$this->total();
 
-		if ( $s['tax_note'] ) {
-			$this->paragraph( $s['tax_note'], 170, 9.5, 4.8, '', 90 );
+		$note = isset( $q['taxes'] ) ? $s['price_note'] : $s['tax_note'];
+		if ( $note ) {
+			$this->paragraph( $note, 170, 9.5, 4.8, '', 90 );
 		}
 		if ( $q['note'] ) {
 			$this->Ln( 6 );
@@ -138,17 +139,20 @@ class Pdf_Document extends Pdf\tFPDF {
 		$this->font( 9.5 );
 		$this->gray( 105 );
 		$this->text_at( self::LEFT, $y, 'Leistung' );
-		$this->right_at( 155, $y, 'Preis pro Person' );
-		$this->right_at( self::RIGHT, $y, 'Betrag' );
+		if ( isset( $this->quote['taxes'] ) ) {
+			$this->right_at( 118, $y, 'MwSt.' );
+		}
+		$this->right_at( 155, $y, isset( $this->quote['taxes'] ) ? 'Einzelpreis' : 'Preis pro Person' );
+		$this->right_at( self::RIGHT, $y, isset( $this->quote['taxes'] ) ? 'Betrag netto' : 'Betrag' );
 		$this->rule( $y + 6, 0.5, true );
 		$this->SetY( $y + 8.5 );
 	}
 
-	private function row( $name, $category, $desc, $unit, $amount ) {
+	private function row( $name, $category, $desc, $unit, $amount, $tax ) {
 		$this->font( 11, 'B' );
-		$names = $this->wrap( $name, 88 );
+		$names = $this->wrap( $name, 78 );
 		$this->font( 9.5 );
-		$sub    = $this->wrap( implode( ': ', array_filter( array( $category, $desc ) ) ), 88 );
+		$sub    = $this->wrap( implode( ': ', array_filter( array( $category, $desc ) ) ), 78 );
 		$sub    = array_filter( $sub, 'strlen' );
 		$height = count( $names ) * 5.2 + count( $sub ) * 4.6 + 2.5;
 		if ( $this->GetY() + $height > self::BOTTOM ) {
@@ -159,6 +163,9 @@ class Pdf_Document extends Pdf\tFPDF {
 		$y = $this->GetY();
 		$this->font( 11 );
 		$this->gray( 25 );
+		if ( null !== $tax ) {
+			$this->right_at( 118, $y, Money::rate( $tax ) );
+		}
 		$this->right_at( 155, $y, $unit );
 		$this->right_at( self::RIGHT, $y, Money::format( $amount ) );
 		$this->font( 11, 'B' );
@@ -177,7 +184,22 @@ class Pdf_Document extends Pdf\tFPDF {
 	}
 
 	private function total() {
-		$this->room( 22 );
+		$taxes = $this->quote['taxes'] ?? array();
+		$this->room( 26 + 6 * count( $taxes ) );
+		if ( $taxes ) {
+			$rows = array( array( 'Summe netto', $this->quote['net'] ) );
+			foreach ( $taxes as $tax ) {
+				$rows[] = array( Money::rate( $tax['rate'] ) . ' MwSt. auf ' . Money::format( $tax['net'] ), $tax['amount'] );
+			}
+			$this->font( 11 );
+			$this->gray( 25 );
+			foreach ( $rows as $row ) {
+				$this->right_at( 155, $this->GetY(), $row[0] );
+				$this->right_at( self::RIGHT, $this->GetY(), Money::format( $row[1] ) );
+				$this->SetY( $this->GetY() + 6 );
+			}
+			$this->SetY( $this->GetY() + 1.5 );
+		}
 		list( $r, $g, $b ) = $this->rgb( $this->settings['color'] );
 		$y = $this->GetY() + 1;
 		$this->SetFillColor( $r, $g, $b );
@@ -185,7 +207,7 @@ class Pdf_Document extends Pdf\tFPDF {
 		list( $r, $g, $b ) = $this->rgb( Store::on_color( $this->settings['color'] ) );
 		$this->SetTextColor( $r, $g, $b );
 		$this->font( 14, 'B' );
-		$this->text_at( self::LEFT + 4, $y + 4, 'Gesamtpreis' );
+		$this->text_at( self::LEFT + 4, $y + 4, isset( $this->quote['taxes'] ) ? 'Gesamtpreis brutto' : 'Gesamtpreis' );
 		$this->right_at( self::RIGHT - 4, $y + 4, Money::format( $this->quote['total'] ) );
 		$this->SetY( $y + 17 );
 	}

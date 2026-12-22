@@ -27,6 +27,29 @@ class Money {
 		return number_format( $cents / 100, 2, ',', '.' ) . "\u{00a0}€";
 	}
 
+	/** Steuersätze in Zehntelprozent, damit auch 4,9 % eine ganze Zahl ist. */
+	const TAX_RATES = array( 200, 130, 100, 49, 0 );
+
+	public static function rate( $rate ) {
+		return str_replace( '.', ',', (string) ( $rate / 10 ) ) . "\u{00a0}%";
+	}
+
+	/** Steuer je Satz auf die Nettosumme dieses Satzes, höchster Satz zuerst. Gleiche Regel wie in app.js. */
+	public static function taxes( array $net_by_rate ) {
+		krsort( $net_by_rate );
+		$out = array();
+		foreach ( $net_by_rate as $rate => $net ) {
+			if ( $net ) {
+				$out[] = array(
+					'rate'   => $rate,
+					'net'    => $net,
+					'amount' => intdiv( $net * $rate + 500, 1000 ),
+				);
+			}
+		}
+		return $out;
+	}
+
 	/** Ohne Währungszeichen, für Eingabefelder. */
 	public static function input( $cents ) {
 		return number_format( $cents / 100, 2, ',', '.' );

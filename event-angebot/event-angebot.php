@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Event-Angebot
  * Description:       Verkaufstool fürs iPad: Event zusammenstellen, Preis berechnen, Angebot als PDF sichern.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Update URI:        https://github.com/ersin371/event-sales-tool
@@ -13,7 +13,7 @@ namespace EventAngebot;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILE    = __FILE__;
 const DIR     = __DIR__;
 

@@ -40,9 +40,7 @@ class Admin {
 			return;
 		}
 		wp_enqueue_style( 'ea-admin', plugins_url( 'assets/admin.css', FILE ), array(), VERSION );
-		if ( 'ea_quote_page_ea-settings' === $hook ) {
-			wp_enqueue_media();
-		}
+		wp_enqueue_media();
 		wp_enqueue_script( 'ea-admin', plugins_url( 'assets/admin.js', FILE ), array(), VERSION, true );
 	}
 
@@ -58,6 +56,7 @@ class Admin {
 		foreach ( $catalog['categories'] as &$category ) {
 			foreach ( $category['items'] as &$item ) {
 				$item['price'] = Money::input( $item['price'] );
+				$item['thumb'] = $item['image'] ? (string) wp_get_attachment_image_url( $item['image'], 'thumbnail' ) : '';
 			}
 			unset( $item );
 		}
@@ -72,6 +71,10 @@ class Admin {
 			<?php if ( Store::is_sample() ) : ?>
 				<div class="notice notice-warning"><p><strong>Das sind Beispielpreise.</strong> Trage deine eigenen Preise ein und speichere sie, bevor du ein Angebot an einen Kunden gibst.</p></div>
 			<?php endif; ?>
+			<?php if ( Store::needs_review() ) : ?>
+				<div class="notice notice-warning"><p><strong>Preise gelten jetzt netto.</strong> Die Mehrwertsteuer wird am Ende dazugerechnet. Bitte Preise und Steuersätze prüfen und einmal speichern.</p></div>
+			<?php endif; ?>
+			<p>Alle Preise <strong>netto</strong> eintragen. Speisen haben in Österreich in der Regel 10 % MwSt., Getränke 20 %.</p>
 			<form id="ea-prices" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" novalidate>
 				<input type="hidden" name="action" value="ea_prices">
 				<input type="hidden" name="catalog">
@@ -79,6 +82,7 @@ class Admin {
 				<div class="ea-card">
 					<label class="ea-base"><strong>Grundpreis</strong>
 						<span class="ea-euro"><input type="text" inputmode="decimal" id="ea-base" autocomplete="off"> €</span>
+						<span id="ea-base-tax"></span>
 					</label>
 					<p class="description">Fällt einmal pro Event an, unabhängig von der Personenanzahl.</p>
 				</div>
@@ -147,9 +151,9 @@ class Admin {
 				<table class="form-table" role="presentation">
 					<tr><th><label for="ea-intro">Einleitung</label></th>
 						<td><textarea class="large-text" rows="2" id="ea-intro" name="intro"><?php echo esc_textarea( $s['intro'] ); ?></textarea></td></tr>
-					<tr><th><label for="ea-tax">Steuerhinweis</label></th>
-						<td><input type="text" class="large-text" id="ea-tax" name="tax_note" value="<?php echo esc_attr( $s['tax_note'] ); ?>">
-						<p class="description">Muss zu deinen Preisen passen. Das Tool rechnet keine Mehrwertsteuer dazu.</p></td></tr>
+					<tr><th><label for="ea-tax">Preishinweis</label></th>
+						<td><input type="text" class="large-text" id="ea-tax" name="price_note" value="<?php echo esc_attr( $s['price_note'] ); ?>">
+						<p class="description">Steht unter der Preistabelle. Die Mehrwertsteuer weist das PDF automatisch aus.</p></td></tr>
 					<tr><th><label for="ea-closing">Schlusstext</label></th>
 						<td><textarea class="large-text" rows="2" id="ea-closing" name="closing"><?php echo esc_textarea( $s['closing'] ); ?></textarea></td></tr>
 					<tr><th><label for="ea-valid">Angebot gültig</label></th>
@@ -200,7 +204,8 @@ class Admin {
 				'color'      => 7 === strlen( $color ) ? $color : '#14505c',
 				'valid_days' => min( 365, max( 1, absint( $in['valid_days'] ?? 30 ) ) ),
 				'intro'      => sanitize_textarea_field( $in['intro'] ?? '' ),
-				'tax_note'   => sanitize_text_field( $in['tax_note'] ?? '' ),
+				'price_note' => sanitize_text_field( $in['price_note'] ?? '' ),
+				'tax_note'   => Store::settings()['tax_note'],
 				'closing'    => sanitize_textarea_field( $in['closing'] ?? '' ),
 			)
 		);
@@ -277,7 +282,13 @@ class Admin {
 			'Grundpreis'  => Money::format( $q['base'] ),
 		);
 		foreach ( $q['lines'] as $line ) {
-			$rows[ $line['category'] . ': ' . $line['name'] ] = Money::format( $line['price'] ) . ' × ' . $q['persons'] . ' = ' . Money::format( $line['amount'] );
+			$rows[ $line['category'] . ': ' . $line['name'] ] = empty( $line['flat'] ) ? Money::format( $line['price'] ) . ' × ' . $q['persons'] . ' = ' . Money::format( $line['amount'] ) : Money::format( $line['amount'] ) . ' pauschal';
+		}
+		if ( isset( $q['taxes'] ) ) {
+			$rows['Summe netto'] = Money::format( $q['net'] );
+			foreach ( $q['taxes'] as $tax ) {
+				$rows[ Money::rate( $tax['rate'] ) . ' MwSt.' ] = Money::format( $tax['amount'] );
+			}
 		}
 		$rows['Gesamtpreis'] = Money::format( $q['total'] );
 		$rows['Anmerkungen'] = $q['note'];

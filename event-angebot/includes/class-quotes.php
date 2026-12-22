@@ -83,7 +83,7 @@ class Quotes {
 		$selected = array_filter( (array) ( $in['items'] ?? array() ), 'is_string' );
 		$lines    = array();
 		$found    = array();
-		$total    = $catalog['base'];
+		$net      = array( $catalog['base_tax'] => $catalog['base'] );
 		foreach ( $catalog['categories'] as $category ) {
 			$count = 0;
 			foreach ( $category['items'] as $item ) {
@@ -92,13 +92,17 @@ class Quotes {
 				}
 				++$count;
 				$found[] = $item['id'];
-				$amount  = $item['price'] * $persons;
-				$total  += $amount;
+				$amount  = $item['price'] * ( $category['flat'] ? 1 : $persons );
+				$rate    = $category['tax'];
+
+				$net[ $rate ] = ( $net[ $rate ] ?? 0 ) + $amount;
 				$lines[] = array(
 					'category' => $category['name'],
 					'name'     => $item['name'],
 					'desc'     => $item['desc'],
 					'price'    => $item['price'],
+					'flat'     => $category['flat'],
+					'tax'      => $rate,
 					'amount'   => $amount,
 				);
 			}
@@ -109,6 +113,8 @@ class Quotes {
 				return $error( sprintf( 'Bei „%s“ ist nur eine Auswahl möglich.', $category['name'] ) );
 			}
 		}
+		$taxes = Money::taxes( $net );
+		$total = array_sum( $net ) + array_sum( array_column( $taxes, 'amount' ) );
 		// Weicht die Preisliste vom Stand auf dem iPad ab, darf kein anderer Preis im PDF landen.
 		if ( array_diff( $selected, $found ) || (int) ( $in['total'] ?? -1 ) !== $total ) {
 			return new \WP_Error( 'ea_changed', 'Die Preisliste wurde inzwischen geändert. Bitte die Übersicht noch einmal prüfen.', array( 'status' => 409 ) );
@@ -126,7 +132,10 @@ class Quotes {
 			'phone'    => $text( 'phone' ),
 			'note'     => is_string( $note ) ? mb_substr( sanitize_textarea_field( $note ), 0, 2000 ) : '',
 			'base'     => $catalog['base'],
+			'base_tax' => $catalog['base_tax'],
 			'lines'    => $lines,
+			'net'      => array_sum( $net ),
+			'taxes'    => $taxes, // Fehlt bei Angeboten aus Version 1.0.
 			'total'    => $total,
 			'created'  => wp_date( 'Y-m-d' ),
 			'valid'    => wp_date( 'Y-m-d', time() + DAY_IN_SECONDS * (int) Store::settings()['valid_days'] ),

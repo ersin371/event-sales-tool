@@ -22,3 +22,7 @@
 	.ea-card { overflow-x: auto; }
 	.ea-card table { min-width: 640px; }
 }
+.ea-image { width: 1%; }
+.ea-image .button { width: 64px; height: 48px; padding: 0; overflow: hidden; }
+.ea-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ea-image .button-link-delete { display: block; margin: 2px 0 0; font-size: 12px; }

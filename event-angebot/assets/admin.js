@@ -7,6 +7,12 @@
 		return node;
 	}
 
+	function pickImage(title, done) {
+		var frame = wp.media({ title: title, multiple: false, library: { type: ['image/png', 'image/jpeg', 'image/webp'] } });
+		frame.on('select', function () { done(frame.state().get('selection').first().toJSON()); });
+		frame.open();
+	}
+
 	/* ---------- Preisliste ---------- */
 	var form = document.getElementById('ea-prices');
 	if (form) {
@@ -28,6 +34,41 @@
 			input.onchange = function () { object[key] = input.checked; dirty = true; };
 			if (!label) { input.ariaLabel = 'Aktiv'; return input; }
 			return el('label', {}, [input, ' ' + label]);
+		};
+		var taxSelect = function (object, key, label) {
+			var select = el('select', { ariaLabel: label }, [[200, '20 %'], [130, '13 %'], [100, '10 %'], [49, '4,9 %'], [0, '0 %']].map(function (rate) {
+				return el('option', { value: rate[0], textContent: rate[1] + ' MwSt.' });
+			}));
+			select.value = object[key];
+			select.onchange = function () { object[key] = Number(select.value); dirty = true; };
+			return select;
+		};
+		document.getElementById('ea-base-tax').append(taxSelect(data, 'base_tax', 'Steuersatz für den Grundpreis'));
+
+		var picture = function (item) {
+			var cell = el('td', { className: 'ea-image' });
+			var paint = function () {
+				var name = item.name || 'Eintrag';
+				cell.replaceChildren(el('button', {
+					type: 'button', className: 'button', title: 'Bild auswählen', ariaLabel: 'Bild für ' + name + ' auswählen',
+					onclick: function () {
+						pickImage('Bild auswählen', function (file) {
+							item.image = file.id;
+							item.thumb = (file.sizes && file.sizes.thumbnail || file).url;
+							dirty = true;
+							paint();
+						});
+					}
+				}, [item.image ? el('img', { src: item.thumb, alt: '' }) : 'Bild']));
+				if (item.image) {
+					cell.append(el('button', {
+						type: 'button', className: 'button-link button-link-delete', textContent: 'Entfernen', ariaLabel: 'Bild von ' + name + ' entfernen',
+						onclick: function () { item.image = 0; item.thumb = ''; dirty = true; paint(); }
+					}));
+				}
+			};
+			paint();
+			return cell;
 		};
 		var tools = function (array, index, name, question) {
 			var move = function (by, symbol, label) {
@@ -55,23 +96,35 @@
 			];
 		};
 
+		var pricing = function (cat) {
+			var select = el('select', { ariaLabel: 'Berechnung' }, [
+				el('option', { value: '', textContent: 'Preis pro Person' }),
+				el('option', { value: '1', textContent: 'Pauschalpreis' })
+			]);
+			select.value = cat.flat ? '1' : '';
+			select.onchange = function () { cat.flat = !!select.value; dirty = true; draw(); };
+			return select;
+		};
 		var draw = function () {
 			list.replaceChildren.apply(list, data.categories.map(function (cat, c) {
 				var body = el('tbody', {}, cat.items.map(function (item, i) {
 					return el('tr', {}, [
+						picture(item),
 						el('td', {}, [bound(item, 'name', { ariaLabel: 'Bezeichnung' })]),
 						el('td', {}, [bound(item, 'desc', { ariaLabel: 'Beschreibung' })]),
-						el('td', {}, [el('span', { className: 'ea-euro' }, [bound(item, 'price', { inputMode: 'decimal', ariaLabel: 'Preis pro Person' }), ' €'])]),
+						el('td', {}, [el('span', { className: 'ea-euro' }, [bound(item, 'price', { inputMode: 'decimal', ariaLabel: 'Preis netto' }), ' €'])]),
 						el('td', {}, [check(item, 'active')]),
 						el('td', { className: 'ea-tools' }, tools(cat.items, i, item.name || 'Eintrag'))
 					]);
 				}));
-				var head = el('thead', {}, [el('tr', {}, ['Bezeichnung', 'Beschreibung', 'Preis pro Person', 'Aktiv', ''].map(function (text) {
+				var head = el('thead', {}, [el('tr', {}, ['Bild', 'Bezeichnung', 'Beschreibung', cat.flat ? 'Pauschalpreis' : 'Preis pro Person', 'Aktiv', ''].map(function (text) {
 					return el('th', { textContent: text });
 				}))]);
 				return el('div', { className: 'ea-card' }, [
 					el('div', { className: 'ea-cat-head' }, [
 						bound(cat, 'name', { ariaLabel: 'Name der Kategorie' }),
+						pricing(cat),
+						taxSelect(cat, 'tax', 'Steuersatz'),
 						check(cat, 'multiple', 'Mehrere wählbar'),
 						check(cat, 'required', 'Auswahl ist Pflicht'),
 						el('span', { className: 'ea-tools' }, tools(data.categories, c, cat.name || 'Kategorie', 'Kategorie „' + cat.name + '“ mit allen Einträgen löschen?'))
@@ -80,11 +133,11 @@
 					el('p', {}, [el('button', {
 						type: 'button', className: 'button', textContent: 'Eintrag hinzufügen',
 						onclick: function () {
-							cat.items.push({ id: '', name: '', desc: '', price: '', active: true });
+							cat.items.push({ id: '', name: '', desc: '', price: '', image: 0, active: true });
 							dirty = true;
 							draw();
 							var rows = list.children[c].querySelectorAll('tbody tr');
-							rows[rows.length - 1].querySelector('input').focus();
+							rows[rows.length - 1].querySelector('input[type="text"]').focus();
 						}
 					})])
 				]);
@@ -93,7 +146,7 @@
 		draw();
 
 		document.getElementById('ea-add-category').onclick = function () {
-			data.categories.push({ id: '', name: '', multiple: false, required: false, items: [{ id: '', name: '', desc: '', price: '', active: true }] });
+			data.categories.push({ id: '', name: '', flat: false, tax: 200, multiple: false, required: false, items: [{ id: '', name: '', desc: '', price: '', image: 0, active: true }] });
 			dirty = true;
 			draw();
 			list.lastElementChild.querySelector('input').focus();
@@ -138,12 +191,7 @@
 		};
 		clear.onclick = function () { set(0, ''); };
 		logo.querySelector('[data-pick]').onclick = function () {
-			var frame = wp.media({ title: 'Logo auswählen', multiple: false, library: { type: ['image/png', 'image/jpeg'] } });
-			frame.on('select', function () {
-				var file = frame.state().get('selection').first().toJSON();
-				set(file.id, file.url);
-			});
-			frame.open();
+			pickImage('Logo auswählen', function (file) { set(file.id, file.url); });
 		};
 	}
 }());

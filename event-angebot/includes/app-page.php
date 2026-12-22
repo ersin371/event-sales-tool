@@ -42,7 +42,7 @@ $asset    = function ( $file ) {
 		<button type="button" class="quiet" id="logout">Abmelden</button>
 	</nav>
 </header>
-<p class="sample" id="sample" hidden>Achtung: Es sind noch Beispielpreise hinterlegt. Eigene Preise im Backend unter „Event-Angebote“, „Preise“ eintragen.</p>
+<p class="sample" id="sample" hidden></p>
 <ol class="steps" id="steps"></ol>
 <div class="layout" id="layout">
 	<main id="main" tabindex="-1"></main>
